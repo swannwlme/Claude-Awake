@@ -1,21 +1,21 @@
 import Foundation
 
-/// Détecte les tâches en cours dans l'app ChatGPT (qui intègre Codex), Codex CLI et l'extension IDE.
+/// Detects running tasks in the ChatGPT app (which includes Codex), Codex CLI and the IDE extension.
 ///
-/// Tous écrivent un journal par conversation dans `~/.codex/sessions/AAAA/MM/JJ/rollout-*.jsonl` :
-/// `task_started` au début d'une tâche, puis `task_complete` ou `turn_aborted` (interruption).
-/// La lecture est passive : aucun réglage de Codex n'est modifié.
+/// All of them write one log per conversation to `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`:
+/// `task_started` when a task begins, then `task_complete` or `turn_aborted` (interruption).
+/// Reading is passive: no Codex setting is modified.
 final class CodexMonitor {
     private struct Tracker {
         var inode: UInt64
-        /// Position juste après la dernière ligne complète déjà lue.
+        /// Position right after the last complete line already read.
         var offset: UInt64
         var turnID: String?
         var startedAt: Date?
         var id: String
         var cwd: String
         var source: SessionSource
-        /// Relecture automatique interne à une tâche déjà comptée.
+        /// Internal automatic review of a task that is already counted.
         var isGuardian: Bool
     }
 
@@ -24,7 +24,7 @@ final class CodexMonitor {
         case ended(turnID: String?)
     }
 
-    /// Durée pendant laquelle un journal récent est cru même si aucun processus ne le tient ouvert.
+    /// How long a recent log is trusted even if no process holds it open.
     private static let unheldGrace: TimeInterval = 10 * 60
 
     private let root: URL
@@ -39,7 +39,7 @@ final class CodexMonitor {
         var seen: Set<String> = []
         var running: [(path: String, tracker: Tracker, modified: Date)] = []
 
-        // Une conversation reprise continue d'écrire dans son dossier d'origine : on parcourt tout.
+        // A resumed conversation keeps writing to its original folder: scan everything.
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         let files = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
         while let url = files?.nextObject() as? URL {
@@ -56,7 +56,7 @@ final class CodexMonitor {
         trackers = trackers.filter { seen.contains($0.key) }
         guard !running.isEmpty else { return [] }
 
-        // Écarte les tâches restées ouvertes dans le journal après un crash ou une fermeture forcée.
+        // Discard tasks left open in the log after a crash or a forced quit.
         let processes = ProcessUtil.processes(named: "codex")
         guard !processes.isEmpty else { return [] }
         let openFiles = processes.reduce(into: Set<String>()) { $0.formUnion(ProcessUtil.openFiles(of: $1.pid)) }
@@ -72,7 +72,7 @@ final class CodexMonitor {
         }
     }
 
-    // MARK: Lecture des journaux
+    // MARK: Reading logs
 
     private func refresh(_ url: URL) {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return }
@@ -103,8 +103,8 @@ final class CodexMonitor {
         trackers[url.path] = firstRead(url, inode: info.st_ino)
     }
 
-    /// Première lecture : on remonte depuis la fin jusqu'au dernier début de tâche,
-    /// car un journal peut peser plusieurs dizaines de Mo.
+    /// First read: walk back from the end to the last task start,
+    /// since a log can weigh tens of megabytes.
     private func firstRead(_ url: URL, inode: UInt64) -> Tracker? {
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped),
               let firstEnd = data.firstIndex(of: 0x0A), let lastEnd = data.lastIndex(of: 0x0A),
@@ -146,7 +146,7 @@ final class CodexMonitor {
     private static let markers = ["\"task_started\"", "\"task_complete\"", "\"turn_aborted\""].map { Data($0.utf8) }
 
     private static func event(in line: Data) -> Event? {
-        // Le type figure toujours en tête de ligne : évite de décoder les longues lignes de contenu.
+        // The type is always near the start of the line: avoids decoding long content lines.
         let head = line.prefix(300)
         guard markers.contains(where: { head.range(of: $0) != nil }),
               let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],

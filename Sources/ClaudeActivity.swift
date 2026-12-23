@@ -1,12 +1,12 @@
 import Foundation
 
-/// Détecte l'arrêt d'une tâche Claude Code interrompue par l'utilisateur (Échap / bouton Stop).
-/// Dans ce cas Claude Code ne déclenche PAS le hook `Stop` : sans cette vérification, la session
-/// resterait « au travail ». Deux sources sont consultées :
-///  1. `<config>/sessions/<pid>.json`, où Claude Code publie son état (`busy`, `idle`…) ;
-///  2. à défaut (anciennes versions), la transcription, qui se termine par « [Request interrupted by user] ».
+/// Detects that a Claude Code task was interrupted by the user (Esc / Stop button).
+/// Claude Code does NOT fire the `Stop` hook in that case: without this check the session
+/// would stay "working". Two sources are checked:
+///  1. `<config>/sessions/<pid>.json`, where Claude Code publishes its state (`busy`, `idle`…);
+///  2. otherwise (older versions), the transcript, which ends with "[Request interrupted by user]".
 enum ClaudeActivity {
-    /// Délai laissé à Claude Code pour publier son état après un hook.
+    /// Time given to Claude Code to publish its state after a hook.
     private static let settleDelay: TimeInterval = 30
 
     static func hasStopped(_ record: SessionRecord, now: Date = Date()) -> Bool {
@@ -14,7 +14,7 @@ enum ClaudeActivity {
         return interruptedInTranscript(record)
     }
 
-    /// `nil` si l'état n'est pas publié pour cette session.
+    /// `nil` if the state isn't published for this session.
     private static func stoppedAccordingToStatus(_ record: SessionRecord, now: Date) -> Bool? {
         guard let pid = record.pid else { return nil }
         let url = configDirectory(for: record).appendingPathComponent("sessions/\(pid).json")
@@ -23,7 +23,7 @@ enum ClaudeActivity {
               object["sessionId"] as? String == record.id,
               let status = object["status"] as? String else { return nil }
         guard status == "idle" else { return false }
-        // Un « idle » antérieur au dernier hook peut dater d'avant le prompt qui vient d'être envoyé.
+        // An "idle" older than the last hook may predate the prompt that was just sent.
         if let ms = (object["statusUpdatedAt"] as? NSNumber)?.doubleValue,
            ms / 1000 >= record.updatedAt.timeIntervalSince1970 { return true }
         return now.timeIntervalSince(record.updatedAt) > settleDelay
@@ -48,7 +48,7 @@ enum ClaudeActivity {
             guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
                   let type = object["type"] as? String, type == "user" || type == "assistant",
                   object["isSidechain"] as? Bool != true else { continue }
-            // Seul le dernier message compte : s'il s'agit d'une interruption, rien n'a repris depuis.
+            // Only the last message matters: if it is an interruption, nothing has resumed since.
             guard type == "user",
                   text(of: object["message"]).hasPrefix("[Request interrupted by user"),
                   let date = Timestamp.parse(object["timestamp"]) else { return false }

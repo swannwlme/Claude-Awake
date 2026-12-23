@@ -22,7 +22,7 @@ struct SessionRecord: Codable, Equatable {
     var startedAt: Date
     var updatedAt: Date
     var transcriptPath: String?
-    /// Absent des fichiers écrits par les versions précédentes (Claude uniquement).
+    /// Missing from files written by earlier versions (Claude only).
     var source: SessionSource?
 
     var projectName: String {
@@ -31,10 +31,10 @@ struct SessionRecord: Codable, Equatable {
     }
 }
 
-/// Stockage des sessions Claude en train de travailler : un fichier JSON par session.
-/// Un fichier présent = la session travaille. Partagé entre le hook (écriture) et l'app (lecture).
+/// Stores the Claude sessions currently working: one JSON file per session.
+/// A file present = the session is working. Shared by the hook (writes) and the app (reads).
 final class SessionStore {
-    /// Au-delà de ce délai sans aucun signal (prompt ou outil), une session est considérée bloquée.
+    /// Past this delay without any signal (prompt or tool), a session is considered stuck.
     static let staleInterval: TimeInterval = 2 * 60 * 60
 
     private let directory: URL
@@ -66,7 +66,7 @@ final class SessionStore {
         try? data.write(to: url(for: record.id), options: .atomic)
     }
 
-    /// Marque la session comme active. Renvoie `true` si elle vient de démarrer.
+    /// Marks the session as active. Returns `true` if it just started.
     @discardableResult
     func markWorking(id: String, cwd: String, transcriptPath: String? = nil) -> Bool {
         let now = Date()
@@ -89,7 +89,7 @@ final class SessionStore {
         return true
     }
 
-    /// Supprime la session. Renvoie `true` si elle existait.
+    /// Removes the session. Returns `true` if it existed.
     @discardableResult
     func remove(id: String) -> Bool {
         let fileURL = url(for: id)
@@ -98,8 +98,8 @@ final class SessionStore {
         return true
     }
 
-    /// Sessions qui travaillent réellement. Nettoie au passage celles dont le processus
-    /// Claude a disparu (crash, terminal fermé), que l'utilisateur a interrompues ou qui n'ont plus donné signe de vie.
+    /// Sessions that are really working. Also cleans up those whose Claude process
+    /// is gone (crash, closed terminal), that the user interrupted or that stopped reporting.
     func activeSessions(now: Date = Date()) -> [SessionRecord] {
         guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
             return []
@@ -107,7 +107,7 @@ final class SessionStore {
         var result: [SessionRecord] = []
         for file in files where file.pathExtension == "json" {
             guard let record = load(file) else {
-                // Fichier illisible : on l'ignore s'il est récent (écriture en cours), sinon on le supprime.
+                // Unreadable file: ignore it if recent (write in progress), otherwise delete it.
                 if let attrs = try? fm.attributesOfItem(atPath: file.path),
                    let date = attrs[.modificationDate] as? Date,
                    now.timeIntervalSince(date) > 60 {

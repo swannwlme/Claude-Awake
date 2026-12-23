@@ -1,5 +1,5 @@
 #!/bin/bash
-# Génère le projet Xcode et compile Claude Awake en Release.
+# Generates the Xcode project and builds Claude Awake in Release.
 set -euo pipefail
 cd "$(dirname "$0")"
 

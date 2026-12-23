@@ -1,9 +1,9 @@
 import Foundation
 
-/// Point d'entrée exécuté par les hooks Claude Code (`<app> --claude-awake-hook`).
-/// Lit le JSON de l'événement sur l'entrée standard, met à jour l'état de la session puis quitte.
-/// N'écrit jamais sur la sortie standard (elle serait injectée dans le contexte de Claude)
-/// et sort toujours avec le code 0 pour ne jamais bloquer Claude.
+/// Entry point run by the Claude Code hooks (`<app> --claude-awake-hook`).
+/// Reads the event JSON from standard input, updates the session state, then exits.
+/// Never writes to standard output (it would be injected into Claude's context)
+/// and always exits with code 0 so it never blocks Claude.
 enum HookHandler {
     static let flag = "--claude-awake-hook"
 

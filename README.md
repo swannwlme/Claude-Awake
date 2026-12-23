@@ -1,22 +1,21 @@
 <p align="center">
-  <img src="Resources/Assets.xcassets/AppIcon.appiconset/icon_256x256.png" width="128" alt="Icône de Claude Awake">
+  <img src="Resources/Assets.xcassets/AppIcon.appiconset/icon_256x256.png" width="128" alt="Claude Awake icon">
 </p>
 
 # Claude Awake
 
-Application macOS de barre des menus (Swift / AppKit) qui empêche la mise en veille du Mac
-tant que Claude Code, l'app ChatGPT (qui intègre Codex) ou Codex CLI travaille, puis rétablit
-la veille normale dès que la tâche est terminée.
+A macOS menu bar app (Swift / AppKit) that keeps your Mac from sleeping while Claude Code, the
+ChatGPT app (which includes Codex) or Codex CLI is working, then restores normal sleep as soon as
+the task is done.
 
-Lancez une longue tâche, fermez le capot si vous le souhaitez : le Mac reste éveillé juste le temps
-nécessaire.
+Start a long task, close the lid if you like: your Mac stays awake just as long as needed.
 
-> Projet personnel, non officiel : il n'est ni affilié à Anthropic ou OpenAI, ni approuvé par eux.
-> « Claude », « ChatGPT » et « Codex » sont des marques de leurs propriétaires respectifs.
+> Unofficial personal project: it is neither affiliated with nor endorsed by Anthropic or OpenAI.
+> "Claude", "ChatGPT" and "Codex" are trademarks of their respective owners.
 
 ## Installation
 
-Prérequis : macOS 13 ou plus récent, [Xcode](https://developer.apple.com/xcode/) et
+Requirements: macOS 13 or later, [Xcode](https://developer.apple.com/xcode/) and
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```bash
@@ -27,64 +26,65 @@ ditto "build/Claude Awake.app" "/Applications/Claude Awake.app"
 open "/Applications/Claude Awake.app"
 ```
 
-Au premier lancement :
+On first launch:
 
-1. l'app s'ajoute aux applications lancées au démarrage (désactivable dans son menu) ;
-2. elle installe ses hooks Claude Code : relancez les sessions déjà ouvertes ;
-3. elle propose d'activer le mode capot fermé (mot de passe administrateur, facultatif).
+1. the app adds itself to your login items (can be turned off in its menu);
+2. it installs its Claude Code hooks: restart any session already open;
+3. it offers to enable closed-lid mode (administrator password, optional).
 
-> ⚠️ Capot fermé, un Mac qui travaille chauffe davantage : ne le rangez pas dans un sac.
+> ⚠️ A Mac working with its lid closed gets warmer: don't put it in a bag.
 
-## Fonctionnement
+## How it works
 
 ### Claude Code
 
-- Au lancement, l'app ajoute ses hooks dans `~/.claude/settings.json` (vos réglages et hooks existants
-  sont conservés ; une copie est faite dans `settings.json.claude-awake-backup`).
-- Les hooks appellent l'exécutable de l'app avec `--claude-awake-hook` :
-  - `UserPromptSubmit`, `PreToolUse`, `PostToolUse` → la session est marquée « au travail » ;
-  - `Stop`, `SessionEnd` → la session est retirée.
-- Une tâche interrompue (Échap / Stop) ne déclenche pas le hook `Stop` : l'app lit aussi l'état
-  `busy`/`idle` publié dans `~/.claude/sessions/<pid>.json` ou, à défaut, la fin de la transcription.
-- Chaque session active est un fichier dans `~/Library/Application Support/Claude Awake/sessions/`.
-  Le Mac reste éveillé tant qu'il en reste au moins une.
+- At launch, the app adds its hooks to `~/.claude/settings.json` (your existing settings and hooks
+  are kept; a copy is saved to `settings.json.claude-awake-backup`).
+- The hooks call the app's executable with `--claude-awake-hook`:
+  - `UserPromptSubmit`, `PreToolUse`, `PostToolUse` → the session is marked as working;
+  - `Stop`, `SessionEnd` → the session is removed.
+- An interrupted task (Esc / Stop) does not fire the `Stop` hook, so the app also reads the
+  `busy`/`idle` state published in `~/.claude/sessions/<pid>.json` or, failing that, the end of the
+  transcript.
+- Each active session is a file in `~/Library/Application Support/Claude Awake/sessions/`.
+  The Mac stays awake as long as at least one remains.
 
-### ChatGPT et Codex
+### ChatGPT and Codex
 
-- L'app lit (sans rien modifier) les journaux `~/.codex/sessions/**/rollout-*.jsonl` :
-  `task_started` → au travail ; `task_complete` ou `turn_aborted` (interruption) → terminé.
-- Une tâche laissée ouverte par un crash est écartée si aucun processus `codex` ne tient son journal.
-- Limite : les conversations ChatGPT classiques et les tâches cloud s'exécutent sur les serveurs
-  d'OpenAI, sans journal local ; elles ne sont pas détectées.
+- The app reads (without modifying anything) the logs in `~/.codex/sessions/**/rollout-*.jsonl`:
+  `task_started` → working; `task_complete` or `turn_aborted` (interruption) → done.
+- A task left open by a crash is discarded if no `codex` process holds its log.
+- Limitation: regular ChatGPT conversations and cloud tasks run on OpenAI's servers without a local
+  log, so they are not detected.
 
-### Veille
+### Sleep
 
-- Capot ouvert : assertion IOKit `PreventUserIdleSystemSleep` (l'écran peut s'éteindre).
-- Capot fermé : `pmset -a disablesleep 1`, via une règle sudoers limitée à
-  `pmset -a disablesleep 0|1`, installée une seule fois avec votre mot de passe administrateur
+- Lid open: IOKit `PreventUserIdleSystemSleep` assertion (the display can turn off).
+- Lid closed: `pmset -a disablesleep 1`, through a sudoers rule limited to
+  `pmset -a disablesleep 0|1`, installed once with your administrator password
   (`/etc/sudoers.d/claude-awake`).
 
-## Sécurités
+## Safeguards
 
-- **Batterie** : veille rétablie sous 20 % sur batterie (reprise à 25 % ou sur secteur).
-- **Température** : veille rétablie si l'état thermique devient « serious » ou « critical ».
-- **Crash de Claude** : chaque session mémorise le PID du processus `claude` ; une session dont le
-  processus a disparu est purgée. Une session sans signe de vie depuis 2 h est aussi purgée.
-- **Crash de l'app** : l'assertion IOKit est libérée par le noyau ; un processus chien de garde
-  détaché rétablit `disablesleep 0` si l'app meurt ; un marqueur persistant le rétablit aussi au
-  prochain lancement ; SIGTERM/SIGINT/SIGHUP et les exceptions non interceptées sont gérés.
-- Quand la veille est rétablie alors que le capot est fermé (sans écran externe), le Mac est mis en
-  veille immédiatement.
+- **Battery**: sleep is restored below 20% on battery (protection resumes at 25% or on AC power).
+- **Temperature**: sleep is restored if the thermal state becomes "serious" or "critical".
+- **Claude crash**: each session records the PID of the `claude` process; a session whose process is
+  gone is purged, as is a session silent for 2 hours.
+- **App crash**: the kernel releases the IOKit assertion; a detached watchdog process restores
+  `disablesleep 0` if the app dies; a persistent marker also restores it on the next launch;
+  SIGTERM/SIGINT/SIGHUP and uncaught exceptions are handled.
+- When sleep is restored while the lid is closed (without an external display), the Mac is put to
+  sleep immediately.
 
-## Diagnostic
+## Diagnostics
 
-`"Claude Awake.app/Contents/MacOS/Claude Awake" --claude-awake-status` affiche les tâches détectées.
+`"Claude Awake.app/Contents/MacOS/Claude Awake" --claude-awake-status` prints the detected tasks.
 
-## Désinstallation
+## Uninstall
 
-1. Menu **Avancé → Retirer les hooks Claude Code** et **Retirer l'autorisation capot fermé…**
-2. Décocher **Lancer au démarrage**, quitter l'app et la supprimer.
+1. Menu **Advanced → Remove Claude Code hooks** and **Remove closed-lid permission…**
+2. Uncheck **Launch at login**, quit the app and delete it.
 
-## Licence
+## License
 
 [MIT](LICENSE)

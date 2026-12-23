@@ -1,7 +1,7 @@
 import Foundation
 
-/// Installe (de façon idempotente) les hooks de Claude Awake dans ~/.claude/settings.json,
-/// en préservant tous les autres réglages et hooks de l'utilisateur.
+/// Installs (idempotently) Claude Awake's hooks in ~/.claude/settings.json,
+/// preserving all of the user's other settings and hooks.
 enum HooksInstaller {
     private static let events: [(name: String, matcher: String?)] = [
         ("UserPromptSubmit", nil),
@@ -15,7 +15,7 @@ enum HooksInstaller {
         case unreadableSettings(String)
         var errorDescription: String? {
             switch self {
-            case .unreadableSettings(let reason): return "settings.json illisible : \(reason)"
+            case .unreadableSettings(let reason): return "Unreadable settings.json: \(reason)"
             }
         }
     }
@@ -41,7 +41,7 @@ enum HooksInstaller {
         if data.isEmpty { return [:] }
         do {
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw InstallError.unreadableSettings("la racine n'est pas un objet JSON")
+                throw InstallError.unreadableSettings("the root is not a JSON object")
             }
             return root
         } catch let error as InstallError {
@@ -51,7 +51,7 @@ enum HooksInstaller {
         }
     }
 
-    /// Retire nos hooks de toutes les entrées, puis (si `add`) ajoute les entrées à jour.
+    /// Removes our hooks from every entry, then (if `add`) adds up-to-date ones.
     private static func rewrite(_ root: [String: Any], add: Bool) -> [String: Any] {
         var root = root
         var hooks = root["hooks"] as? [String: Any] ?? [:]
@@ -89,7 +89,7 @@ enum HooksInstaller {
         try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
-    /// Renvoie `true` si le fichier a été modifié.
+    /// Returns `true` if the file was modified.
     @discardableResult
     static func install() throws -> Bool {
         try apply(add: true)

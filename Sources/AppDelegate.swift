@@ -8,10 +8,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case safety(String)
     }
 
-    /// Délai avant de rétablir la veille quand la dernière session se termine (évite les va-et-vient).
+    /// Delay before restoring sleep once the last session ends (avoids flapping).
     private static let releaseGrace: TimeInterval = 10
     private static let closedLidKey = "closedLidEnabled"
     private static let onboardedKey = "didOnboard"
+
+    /// The UI is in English, so names, times and durations are formatted to match.
+    private static let locale = Locale(identifier: "en_US")
 
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
@@ -34,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var engaged: Bool { power.isActive || lid.isEngaged }
 
-    // MARK: Cycle de vie
+    // MARK: Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if isAnotherInstanceRunning() {
@@ -90,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(evaluate), name: NSWorkspace.didWakeNotification, object: nil)
 
-        // Réaction rapide aux arrêts et aux tâches ChatGPT / Codex ; le minuteur reste le filet de sécurité.
+        // React quickly to stops and to ChatGPT / Codex tasks; the timer remains the safety net.
         watcher = FileWatcher(directories: [Paths.claudeStatus, Paths.codexSessions]) { [weak self] in
             self?.evaluate()
         }
@@ -101,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.timer = timer
     }
 
-    /// Garantit que la veille est rétablie si l'app est tuée ou plante.
+    /// Makes sure sleep is restored if the app is killed or crashes.
     private func setupCrashProtection() {
         for sig in [SIGTERM, SIGINT, SIGHUP, SIGQUIT] {
             signal(sig, SIG_IGN)
@@ -127,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    // MARK: Logique principale
+    // MARK: Core logic
 
     @objc private func evaluate() {
         sessions = currentSessions()
@@ -150,19 +153,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusIcon()
     }
 
-    /// Toutes les tâches en cours : Claude Code (hooks) et ChatGPT / Codex (journaux).
+    /// Every running task: Claude Code (hooks) and ChatGPT / Codex (logs).
     private func currentSessions() -> [SessionRecord] {
         (store.activeSessions() + codex.activeSessions()).sorted { $0.startedAt < $1.startedAt }
     }
 
-    /// « Claude », « ChatGPT et Claude »… selon les outils réellement au travail.
+    /// "Claude", "ChatGPT and Claude"… depending on the tools actually working.
     private var workingNames: String {
-        ListFormatter.localizedString(byJoining: Set(sessions.map { ($0.source ?? .claude).label }).sorted())
+        let formatter = ListFormatter()
+        formatter.locale = Self.locale
+        let names = Set(sessions.map { ($0.source ?? .claude).label }).sorted()
+        return formatter.string(from: names) ?? names.joined(separator: ", ")
     }
 
     private var workingText: String {
         let names = workingNames
-        return Set(sessions.map { $0.source ?? .claude }).count > 1 ? "\(names) travaillent" : "\(names) travaille"
+        return Set(sessions.map { $0.source ?? .claude }).count > 1 ? "\(names) are working" : "\(names) is working"
     }
 
     private func computePhase() -> Phase {
@@ -199,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let lidWasEngaged = lid.isEngaged
         power.allowSleep()
         lid.disengage()
-        // Si le capot est fermé, le Mac aurait dû dormir : on rétablit ce comportement.
+        // With the lid closed the Mac should have been asleep: restore that behaviour.
         if lidWasEngaged {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 guard let self, !self.engaged, Clamshell.shouldBeAsleep else { return }
@@ -208,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    // MARK: Barre des menus
+    // MARK: Menu bar
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -225,16 +231,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch phase {
         case .working:
             symbol = "cup.and.heat.waves.fill"
-            tooltip = "\(workingText) — Mac maintenu éveillé"
+            tooltip = "\(workingText) — keeping Mac awake"
         case .idle:
             symbol = engaged ? "cup.and.heat.waves" : "moon.zzz"
-            tooltip = "Aucune tâche en cours — veille normale"
+            tooltip = "No running task — normal sleep"
         case .paused:
             symbol = "pause.circle"
-            tooltip = "Protection en pause"
+            tooltip = "Protection paused"
         case .safety(let reason):
             symbol = "exclamationmark.triangle"
-            tooltip = "\(reason) — veille rétablie"
+            tooltip = "\(reason) — sleep restored"
         }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip)
             ?? NSImage(systemSymbolName: "moon.zzz", accessibilityDescription: tooltip)
@@ -252,14 +258,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabledItem(statusDescription()))
 
         if lid.isEngaged {
-            menu.addItem(disabledItem("Veille capot fermé désactivée"))
+            menu.addItem(disabledItem("Closed-lid sleep disabled"))
         }
 
         if !sessions.isEmpty {
             menu.addItem(.separator())
-            menu.addItem(disabledItem("Sessions actives (\(sessions.count))"))
+            menu.addItem(disabledItem("Active sessions (\(sessions.count))"))
             for session in sessions {
-                let item = disabledItem("   \((session.source ?? .claude).label) · \(session.projectName) — depuis \(duration(since: session.startedAt))")
+                let item = disabledItem("   \((session.source ?? .claude).label) · \(session.projectName) — for \(duration(since: session.startedAt))")
                 item.toolTip = session.cwd
                 menu.addItem(item)
             }
@@ -267,67 +273,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if let hooksError {
             menu.addItem(.separator())
-            menu.addItem(disabledItem("⚠︎ Hooks non installés : \(hooksError)"))
+            menu.addItem(disabledItem("⚠︎ Hooks not installed: \(hooksError)"))
         }
 
         menu.addItem(.separator())
         if let until = pausedUntil {
             let text = until == .distantFuture
-                ? "En pause jusqu'à réactivation"
-                : "En pause jusqu'à \(until.formatted(date: .omitted, time: .shortened))"
+                ? "Paused until resumed"
+                : "Paused until \(until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Self.locale)))"
             menu.addItem(disabledItem(text))
-            menu.addItem(actionItem("Reprendre la protection", #selector(resume), key: "p"))
+            menu.addItem(actionItem("Resume protection", #selector(resume), key: "p"))
         } else {
-            let pauseItem = NSMenuItem(title: "Mettre en pause", action: nil, keyEquivalent: "")
+            let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "")
             let sub = NSMenu()
             sub.addItem(actionItem("15 minutes", #selector(pause(_:)), tag: 15))
-            sub.addItem(actionItem("1 heure", #selector(pause(_:)), tag: 60))
-            sub.addItem(actionItem("4 heures", #selector(pause(_:)), tag: 240))
-            sub.addItem(actionItem("Jusqu'à réactivation", #selector(pause(_:)), tag: 0))
+            sub.addItem(actionItem("1 hour", #selector(pause(_:)), tag: 60))
+            sub.addItem(actionItem("4 hours", #selector(pause(_:)), tag: 240))
+            sub.addItem(actionItem("Until resumed", #selector(pause(_:)), tag: 0))
             pauseItem.submenu = sub
             menu.addItem(pauseItem)
         }
 
-        let lidItem = actionItem(lid.isAuthorized ? "Rester éveillé capot fermé" : "Rester éveillé capot fermé…",
+        let lidItem = actionItem(lid.isAuthorized ? "Stay awake with lid closed" : "Stay awake with lid closed…",
                                  #selector(toggleClosedLid))
         lidItem.state = (lid.isAuthorized && defaults.bool(forKey: Self.closedLidKey)) ? .on : .off
         menu.addItem(lidItem)
 
-        let loginItem = actionItem("Lancer au démarrage", #selector(toggleLoginItem))
+        let loginItem = actionItem("Launch at login", #selector(toggleLoginItem))
         loginItem.state = LoginItem.isEnabled ? .on : (LoginItem.requiresApproval ? .mixed : .off)
         menu.addItem(loginItem)
 
-        let advanced = NSMenuItem(title: "Avancé", action: nil, keyEquivalent: "")
+        let advanced = NSMenuItem(title: "Advanced", action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        sub.addItem(actionItem("Réinstaller les hooks Claude Code", #selector(reinstallHooks)))
-        sub.addItem(actionItem("Retirer les hooks Claude Code", #selector(removeHooks)))
+        sub.addItem(actionItem("Reinstall Claude Code hooks", #selector(reinstallHooks)))
+        sub.addItem(actionItem("Remove Claude Code hooks", #selector(removeHooks)))
         if lid.isAuthorized {
-            sub.addItem(actionItem("Retirer l'autorisation capot fermé…", #selector(revokeClosedLid)))
+            sub.addItem(actionItem("Remove closed-lid permission…", #selector(revokeClosedLid)))
         }
         sub.addItem(.separator())
-        sub.addItem(actionItem("Ouvrir le dossier des sessions", #selector(openSessionsFolder)))
+        sub.addItem(actionItem("Open sessions folder", #selector(openSessionsFolder)))
         advanced.submenu = sub
         menu.addItem(advanced)
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("Quitter Claude Awake", #selector(quit), key: "q"))
+        menu.addItem(actionItem("Quit Claude Awake", #selector(quit), key: "q"))
     }
 
     private func statusDescription() -> String {
         switch phase {
         case .working:
-            return "● \(workingText) — Mac maintenu éveillé"
+            return "● \(workingText) — keeping Mac awake"
         case .idle:
-            return engaged ? "○ Tâches terminées — retour à la veille…" : "○ Aucune tâche en cours — veille normale"
+            return engaged ? "○ Tasks finished — restoring sleep…" : "○ No running task — normal sleep"
         case .paused:
-            return sessions.isEmpty ? "⏸ Protection en pause" : "⏸ En pause — \(workingText), veille normale"
+            return sessions.isEmpty ? "⏸ Protection paused" : "⏸ Paused — \(workingText), normal sleep"
         case .safety(let reason):
-            return "⚠︎ \(reason) — veille rétablie"
+            return "⚠︎ \(reason) — sleep restored"
         }
     }
 
     private func duration(since date: Date) -> String {
         let formatter = DateComponentsFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Self.locale
+        formatter.calendar = calendar
         formatter.allowedUnits = [.hour, .minute]
         formatter.unitsStyle = .abbreviated
         formatter.zeroFormattingBehavior = .dropLeading
@@ -377,16 +386,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func promptClosedLidSetup() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Garder le Mac éveillé capot fermé ?"
+        alert.messageText = "Keep your Mac awake with the lid closed?"
         alert.informativeText = """
-        macOS met le Mac en veille dès que le capot est fermé, même si une application le demande. \
-        Pour l'éviter pendant que Claude, ChatGPT ou Codex travaille, Claude Awake doit être autorisé une seule fois \
-        (mot de passe administrateur) à exécuter « pmset disablesleep 0/1 », et rien d'autre.
+        macOS puts the Mac to sleep as soon as the lid is closed, even if an app asks it not to. \
+        To prevent this while Claude, ChatGPT or Codex is working, Claude Awake needs a one-time \
+        authorization (administrator password) to run "pmset disablesleep 0/1", and nothing else.
 
-        La veille est rétablie dès que la tâche se termine, en cas de batterie faible, de surchauffe ou de crash.
+        Sleep is restored as soon as the task ends, on low battery, on overheating or after a crash.
         """
-        alert.addButton(withTitle: "Autoriser…")
-        alert.addButton(withTitle: "Plus tard")
+        alert.addButton(withTitle: "Allow…")
+        alert.addButton(withTitle: "Later")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         switch lid.authorize() {
@@ -395,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .cancelled:
             break
         case .failure(let message):
-            showError("Impossible d'activer le mode capot fermé", message)
+            showError("Couldn't enable closed-lid mode", message)
         }
         evaluate()
     }
@@ -403,30 +412,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func revokeClosedLid() {
         NSApp.activate(ignoringOtherApps: true)
         if case .failure(let message) = lid.revokeAuthorization() {
-            showError("Impossible de retirer l'autorisation", message)
+            showError("Couldn't remove the permission", message)
         }
         evaluate()
     }
 
     @objc private func toggleLoginItem() {
         if let error = LoginItem.setEnabled(!LoginItem.isEnabled) {
-            showError("Impossible de modifier le démarrage automatique", error.localizedDescription)
+            showError("Couldn't change launch at login", error.localizedDescription)
         }
     }
 
     @objc private func reinstallHooks() {
         installHooks()
         if let hooksError {
-            showError("Impossible d'installer les hooks", hooksError)
+            showError("Couldn't install the hooks", hooksError)
         }
     }
 
     @objc private func removeHooks() {
         do {
             try HooksInstaller.uninstall()
-            hooksError = "retirés manuellement (relancez l'app ou réinstallez-les)"
+            hooksError = "removed manually (relaunch the app or reinstall them)"
         } catch {
-            showError("Impossible de retirer les hooks", error.localizedDescription)
+            showError("Couldn't remove the hooks", error.localizedDescription)
         }
     }
 

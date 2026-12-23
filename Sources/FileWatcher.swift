@@ -1,7 +1,7 @@
 import CoreServices
 import Foundation
 
-/// Surveille des dossiers via FSEvents pour réagir vite au début, à la fin ou à l'arrêt d'une tâche.
+/// Watches folders through FSEvents to react quickly when a task starts, ends or is stopped.
 final class FileWatcher {
     private var stream: FSEventStreamRef?
     private let onChange: () -> Void

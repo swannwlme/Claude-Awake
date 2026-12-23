@@ -5,7 +5,7 @@ struct ProcInfo {
     let pid: pid_t
     let parentPID: pid_t
     let name: String
-    /// Heure de démarrage (secondes depuis 1970) : protège contre la réutilisation des PID.
+    /// Start time (seconds since 1970): guards against PID reuse.
     let startTime: Double
 }
 
@@ -25,14 +25,14 @@ enum ProcessUtil {
         return ProcInfo(pid: pid, parentPID: kinfo.kp_eproc.e_ppid, name: name, startTime: start)
     }
 
-    /// Vrai si le processus existe toujours et qu'il s'agit bien du même (même heure de démarrage).
+    /// True if the process still exists and is the same one (same start time).
     static func isAlive(pid: pid_t, startTime: Double?) -> Bool {
         guard let info = info(for: pid) else { return false }
         guard let startTime else { return true }
         return abs(info.startTime - startTime) < 1.0
     }
 
-    /// Processus en cours portant exactement ce nom.
+    /// Running processes with exactly this name.
     static func processes(named name: String) -> [ProcInfo] {
         let capacity = Int(proc_listallpids(nil, 0)) + 64
         var pids = [pid_t](repeating: 0, count: capacity)
@@ -41,7 +41,7 @@ enum ProcessUtil {
         return pids.prefix(Int(count)).compactMap { info(for: $0) }.filter { $0.name == name }
     }
 
-    /// Chemins des fichiers ouverts par un processus de l'utilisateur.
+    /// Paths of the files opened by one of the user's processes.
     static func openFiles(of pid: pid_t) -> Set<String> {
         let stride = MemoryLayout<proc_fdinfo>.stride
         let needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
@@ -64,8 +64,8 @@ enum ProcessUtil {
 
     private static let wrappers: Set<String> = ["sh", "bash", "zsh", "dash", "fish", "env", "login", "timeout"]
 
-    /// Remonte l'arbre des processus depuis le parent du hook en ignorant les shells,
-    /// pour trouver le processus Claude Code qui a déclenché le hook.
+    /// Walks up the process tree from the hook's parent, skipping shells,
+    /// to find the Claude Code process that triggered the hook.
     static func findHookOwner() -> ProcInfo? {
         var pid = getppid()
         for _ in 0..<8 {

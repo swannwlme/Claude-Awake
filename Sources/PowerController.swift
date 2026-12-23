@@ -3,9 +3,9 @@ import Foundation
 import IOKit
 import IOKit.pwr_mgt
 
-/// Assertion IOKit « PreventUserIdleSystemSleep » : empêche la mise en veille par inactivité
-/// (capot ouvert). L'écran peut toujours s'éteindre. Le noyau libère l'assertion
-/// automatiquement si l'application plante.
+/// IOKit "PreventUserIdleSystemSleep" assertion: prevents idle sleep
+/// (lid open). The display can still turn off. The kernel releases the assertion
+/// automatically if the app crashes.
 final class PowerController {
     private var assertionID = IOPMAssertionID(0)
     private var currentReason = ""
@@ -40,15 +40,15 @@ final class PowerController {
     }
 }
 
-/// Mode « capot fermé » : macOS ignore les assertions lorsque le capot est fermé sans écran externe.
-/// Le seul moyen fiable est `pmset -a disablesleep 1`, qui nécessite root. Une règle sudoers
-/// limitée à ces deux commandes exactes est installée une fois (mot de passe administrateur).
+/// "Closed lid" mode: macOS ignores assertions when the lid is closed without an external display.
+/// The only reliable way is `pmset -a disablesleep 1`, which requires root. A sudoers rule
+/// limited to those two exact commands is installed once (administrator password).
 ///
-/// `disablesleep` est persistant : s'il restait actif après un crash, le Mac ne dormirait plus.
-/// Trois protections :
-///  1. un processus « chien de garde » détaché surveille l'app et rétablit la veille si elle meurt ;
-///  2. un marqueur persistant permet de rétablir la veille au prochain lancement (ex. coupure brutale) ;
-///  3. les signaux et exceptions non interceptées rétablissent la veille avant de quitter.
+/// `disablesleep` is persistent: if it stayed on after a crash, the Mac would never sleep again.
+/// Three safeguards:
+///  1. a detached "watchdog" process monitors the app and restores sleep if it dies;
+///  2. a persistent marker restores sleep on the next launch (e.g. after a power cut);
+///  3. signals and uncaught exceptions restore sleep before quitting.
 final class ClosedLidController {
     static let sudoersPath = "/private/etc/sudoers.d/claude-awake"
     private static let markerKey = "closedLidEngaged"
@@ -61,7 +61,7 @@ final class ClosedLidController {
         isAuthorized = Shell.run("/usr/bin/sudo", ["-n", "-l", "/usr/bin/pmset", "-a", "disablesleep", "1"]).status == 0
     }
 
-    /// À appeler au lancement : rétablit la veille si une session précédente s'est mal terminée.
+    /// Call at launch: restores sleep if a previous run ended badly.
     func recoverAfterCrash() {
         refreshAuthorization()
         if UserDefaults.standard.bool(forKey: Self.markerKey) {
@@ -90,7 +90,7 @@ final class ClosedLidController {
         stopWatchdog()
     }
 
-    /// Utilisable depuis un gestionnaire d'exception (aucune capture d'état).
+    /// Safe to call from an exception handler (captures no state).
     static func emergencyReset() {
         if UserDefaults.standard.bool(forKey: markerKey) {
             setDisableSleep(false)
@@ -128,7 +128,7 @@ final class ClosedLidController {
         watchdog = nil
     }
 
-    // MARK: Autorisation administrateur
+    // MARK: Administrator authorization
 
     enum AuthorizationResult {
         case success
@@ -138,7 +138,7 @@ final class ClosedLidController {
 
     func authorize() -> AuthorizationResult {
         let user = NSUserName().filter { $0.isLetter || $0.isNumber || "._-".contains($0) }
-        guard !user.isEmpty else { return .failure("Nom d'utilisateur invalide.") }
+        guard !user.isEmpty else { return .failure("Invalid user name.") }
         let rule = "\(user) ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1"
         let command = """
         set -e; T=$(/usr/bin/mktemp /private/tmp/claude-awake.XXXXXX); \
@@ -147,10 +147,10 @@ final class ClosedLidController {
         /bin/mkdir -p /private/etc/sudoers.d; /bin/mv -f "$T" \(Self.sudoersPath)
         """
         let result = runAsAdministrator(command,
-            prompt: "Claude Awake souhaite pouvoir désactiver temporairement la veille capot fermé pendant que Claude, ChatGPT ou Codex travaille.")
+            prompt: "Claude Awake wants to be able to temporarily disable closed-lid sleep while Claude, ChatGPT or Codex is working.")
         refreshAuthorization()
         if case .success = result, !isAuthorized {
-            return .failure("La règle a été installée mais sudo ne la prend pas en compte (vérifiez que /etc/sudoers inclut /private/etc/sudoers.d).")
+            return .failure("The rule was installed but sudo ignores it (check that /etc/sudoers includes /private/etc/sudoers.d).")
         }
         return result
     }
@@ -158,19 +158,19 @@ final class ClosedLidController {
     func revokeAuthorization() -> AuthorizationResult {
         disengage()
         let result = runAsAdministrator("/bin/rm -f \(Self.sudoersPath)",
-            prompt: "Claude Awake va retirer son autorisation de gérer la veille capot fermé.")
+            prompt: "Claude Awake is about to remove its permission to manage closed-lid sleep.")
         refreshAuthorization()
         return result
     }
 
     private func runAsAdministrator(_ command: String, prompt: String) -> AuthorizationResult {
         let source = "do shell script \(appleScriptString(command)) with prompt \(appleScriptString(prompt)) with administrator privileges"
-        guard let script = NSAppleScript(source: source) else { return .failure("Script invalide.") }
+        guard let script = NSAppleScript(source: source) else { return .failure("Invalid script.") }
         var error: NSDictionary?
         script.executeAndReturnError(&error)
         if let error {
             if (error[NSAppleScript.errorNumber] as? Int) == -128 { return .cancelled }
-            return .failure(error[NSAppleScript.errorMessage] as? String ?? "Erreur inconnue.")
+            return .failure(error[NSAppleScript.errorMessage] as? String ?? "Unknown error.")
         }
         return .success
     }
@@ -180,7 +180,7 @@ final class ClosedLidController {
     }
 }
 
-/// État du capot et des écrans.
+/// Lid and display state.
 enum Clamshell {
     private static func rootDomainBool(_ key: String) -> Bool? {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
@@ -201,7 +201,7 @@ enum Clamshell {
         return displays.contains { CGDisplayIsBuiltin($0) == 0 }
     }
 
-    /// Vrai si, en temps normal, le Mac devrait dormir dans son état actuel (capot fermé, pas d'écran externe).
+    /// True if the Mac would normally be asleep in its current state (lid closed, no external display).
     static var shouldBeAsleep: Bool {
         isClosed && ((rootDomainBool("AppleClamshellCausesSleep") ?? false) || !hasExternalDisplay)
     }

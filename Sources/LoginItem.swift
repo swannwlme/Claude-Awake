@@ -1,7 +1,7 @@
 import Foundation
 import ServiceManagement
 
-/// Démarrage automatique à l'ouverture de session via SMAppService (macOS 13+).
+/// Launch at login through SMAppService (macOS 13+).
 enum LoginItem {
     static var isEnabled: Bool {
         SMAppService.mainApp.status == .enabled

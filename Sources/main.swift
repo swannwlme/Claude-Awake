@@ -1,15 +1,15 @@
 import AppKit
 
-// Le même exécutable sert à plusieurs choses :
-//  - lancé avec `--claude-awake-hook`, il traite un événement de hook Claude Code puis quitte
-//    immédiatement (aucune initialisation d'AppKit) ;
-//  - lancé normalement, c'est l'application de barre des menus.
+// The same executable serves several purposes:
+//  - launched with `--claude-awake-hook`, it handles a Claude Code hook event then exits
+//    immediately (AppKit is never initialized);
+//  - launched normally, it is the menu bar app.
 if CommandLine.arguments.contains(HookHandler.flag) {
     HookHandler.run()
     exit(0)
 }
 
-// Diagnostic : affiche les tâches détectées puis quitte.
+// Diagnostics: print the detected tasks then exit.
 if CommandLine.arguments.contains("--claude-awake-status") {
     for session in SessionStore().activeSessions() + CodexMonitor().activeSessions() {
         print("\((session.source ?? .claude).label)\t\(session.id)\t\(session.cwd)")

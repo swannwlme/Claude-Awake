@@ -3,7 +3,7 @@ import Foundation
 enum Paths {
     static let bundleIdentifier = "com.swannwilliame.ClaudeAwake"
 
-    /// Notification distribuée envoyée par le hook quand une session commence ou termine.
+    /// Distributed notification sent by the hook when a session starts or ends.
     static let sessionsChanged = Notification.Name("com.swannwilliame.ClaudeAwake.sessionsChanged")
 
     static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
@@ -24,12 +24,12 @@ enum Paths {
         claudeDirectory.appendingPathComponent("settings.json")
     }
 
-    /// Dossier où Claude Code publie l'état (`busy`/`idle`) de chacun de ses processus.
+    /// Folder where Claude Code publishes the state (`busy`/`idle`) of each of its processes.
     static var claudeStatus: URL {
         claudeDirectory.appendingPathComponent("sessions", isDirectory: true)
     }
 
-    /// Journaux des conversations de l'app ChatGPT et de Codex.
+    /// Conversation logs of the ChatGPT app and Codex.
     static var codexSessions: URL {
         home.appendingPathComponent(".codex/sessions", isDirectory: true)
     }

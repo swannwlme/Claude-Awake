@@ -5,8 +5,8 @@ extension Notification.Name {
     static let powerSourceChanged = Notification.Name("ClaudeAwake.powerSourceChanged")
 }
 
-/// Surveille la batterie et la température. Quand une condition dangereuse est détectée,
-/// la veille normale est rétablie, même si une tâche est encore en cours.
+/// Watches battery and temperature. When a dangerous condition is detected,
+/// normal sleep is restored, even if a task is still running.
 final class SafetyMonitor {
     static let lowBatteryThreshold = 20
     static let batteryRecoveryThreshold = 25
@@ -35,15 +35,15 @@ final class SafetyMonitor {
         }
     }
 
-    /// Raison pour laquelle il faut rétablir la veille, ou `nil` si tout va bien.
+    /// Why sleep must be restored, or `nil` if everything is fine.
     var blockingReason: String? {
         switch ProcessInfo.processInfo.thermalState {
-        case .critical: return "Surchauffe critique"
-        case .serious: return "Surchauffe"
+        case .critical: return "Critical overheating"
+        case .serious: return "Overheating"
         default: break
         }
         if lowBatteryTriggered {
-            return "Batterie faible (\(batteryPercent ?? 0) %)"
+            return "Low battery (\(batteryPercent ?? 0)%)"
         }
         return nil
     }
@@ -65,7 +65,7 @@ final class SafetyMonitor {
             onBattery = (description[kIOPSPowerSourceStateKey] as? String) == kIOPSBatteryPowerValue
             return
         }
-        // Pas de batterie interne (Mac de bureau).
+        // No internal battery (desktop Mac).
         batteryPercent = nil
         onBattery = false
     }
