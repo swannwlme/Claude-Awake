@@ -90,6 +90,16 @@ On first launch:
 - When sleep is restored while the lid is closed (without an external display), the Mac is put to
   sleep immediately.
 
+## Development and releases
+
+Work happens on `develop`; `main` only receives pull requests.
+
+1. To ship a new version, bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`) in `project.yml`.
+2. Open a pull request from `develop` to `main`: GitHub Actions builds the app and fails if the app
+   changed without a version bump. The built app is attached to the run as an artifact.
+3. Merge it: the workflow builds the release and publishes it on the
+   [releases page](https://github.com/swannwlme/Claude-Awake/releases).
+
 ## Diagnostics
 
 `"Claude Awake.app/Contents/MacOS/Claude Awake" --claude-awake-status` prints the detected tasks.
