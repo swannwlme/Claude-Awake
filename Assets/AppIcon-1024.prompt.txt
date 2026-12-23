@@ -1,0 +1,17 @@
+Mode: built-in imagegen
+
+Generation prompt:
+Use case: logo-brand
+Asset type: production macOS app icon, 1024x1024 PNG with genuine alpha transparency outside its rounded-square silhouette.
+Primary request: macOS app icon for "Claude Awake", an app that keeps the Mac awake while an AI coding assistant works.
+Scene/backdrop: a warm terracotta-orange to soft coral gradient rounded square, centered on transparent canvas. Palette anchored on #D97757.
+Subject: centered stylized white open eye merged with a small glowing sun/spark shape, a single simple cohesive symbol conveying wakefulness.
+Style/medium: modern macOS Big Sur/Tahoe squircle app icon, clean minimal flat-3D, subtle depth, soft inner shadow, refined smooth edges.
+Composition/framing: straight-on square icon artwork only. Icon occupies nearly the full canvas with standard macOS icon margins, approximately 50px on each side at 1024px; rounded square silhouette with continuous rounded corners. Symbol clearly legible at small Dock sizes.
+Constraints: exact 1024x1024 square output; transparent corners and surrounding margin; retain opaque gradient inside icon silhouette. No text, no letters, no watermark, no mockup, no surrounding scene, no extra objects.
+
+Final refinement prompt:
+Use case: precise-object-edit. Edit target: the supplied macOS app icon. Preserve the terracotta/coral gradient squircle, white eye with glowing sun pupil, composition, colors, lighting, and inner shadows exactly. Change only the exterior transparency: remove every stray red/yellow speck, halo and noisy pixel outside the smooth rounded-square silhouette. Exterior and corners must be completely transparent alpha zero, with clean antialiased boundary only. Keep standard macOS icon margins. Export a square 1024x1024 PNG. No text, no letters.
+
+Final export: 1024x1024 RGBA PNG, resized with sips preserving alpha.
+

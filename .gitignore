@@ -1,0 +1,30 @@
+# Build
+build/
+DerivedData/
+*.app
+*.dSYM/
+*.xcarchive
+
+# Projet Xcode généré par XcodeGen à partir de project.yml
+*.xcodeproj/
+
+# macOS et éditeurs
+.DS_Store
+xcuserdata/
+.swiftpm/
+.build/
+.vscode/
+.idea/
+*.swp
+
+# Secrets et réglages locaux
+.env
+.env.*
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+*.log
+.claude/
+CLAUDE.local.md
