@@ -15,7 +15,21 @@ Start a long task, close the lid if you like: your Mac stays awake just as long 
 
 ## Installation
 
-Requirements: macOS 13 or later, [Xcode](https://developer.apple.com/xcode/) and
+Requires macOS 13 or later (Apple Silicon and Intel).
+
+### Download
+
+1. Download `Claude-Awake-x.y.z.zip` from the [latest release](https://github.com/swannwlme/Claude-Awake/releases/latest) and unzip it.
+2. Move **Claude Awake.app** to your Applications folder **before** opening it (the hooks record the app's location).
+3. Open it. The app is not notarized by Apple, so macOS blocks it the first time: go to
+   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   On macOS 13 or 14, right-click the app and choose **Open** instead.
+
+It is a menu bar app: look for its icon at the top of the screen, there is no window or Dock icon.
+
+### Build from source
+
+Requires [Xcode](https://developer.apple.com/xcode/) and
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```bash
