@@ -1,0 +1,85 @@
+name: Build and release
+
+# Pull request to main: build the app and check the version.
+# Merge into main: build again and publish it as a GitHub release.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags are needed to check the version
+
+      - name: Check version
+        id: version
+        run: |
+          out=$(./scripts/check-version.sh) || { echo "$out"; exit 1; }
+          echo "$out"
+          echo "$out" | grep -E '^(version|release)=' >> "$GITHUB_OUTPUT"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Verify and package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          app="build/Claude Awake.app"
+          codesign --verify --strict --deep "$app"
+          for arch in arm64 x86_64; do
+            lipo "$app/Contents/MacOS/Claude Awake" -verify_arch "$arch"
+          done
+          mkdir dist
+          ditto -c -k --keepParent --norsrc "$app" "dist/Claude-Awake-$VERSION.zip"
+          (cd dist && shasum -a 256 *.zip > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Claude-Awake-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Claude-Awake-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/*.zip dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "Claude Awake $VERSION" \
+            --notes-file .github/release-notes.md \
+            --generate-notes
